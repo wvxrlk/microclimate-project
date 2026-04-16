@@ -1,0 +1,368 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Dashboard</title>
+    
+    <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+</head>
+
+<div id="toast" class="toast">Налаштування збережено</div>
+
+<body>
+
+<div class="container">
+
+    <!-- ЗАГОЛОВОК -->
+    <div class="title">
+        <span>Система</span>
+        <h1>Моніторингу<br>Мікроклімату</h1>
+    </div>
+
+    <div class="dashboard">
+
+        <!-- ЛІВА ЧАСТИНА -->
+        <div class="left">
+
+            <!-- КАРТКИ -->
+            <div class="cards">
+                <div class="card">
+                    <h3>Температура</h3>
+                    <div class="value" id="temp">{{ data.temperature }}°C</div>
+                </div>
+
+                <div class="card">
+                    <h3>Вологість</h3>
+                    <div class="value" id="hum">{{ data.humidity }}%</div>
+                </div>
+
+                <div class="card">
+                    <h3>Стан</h3>
+                    <div class="status" id="status">{{ data.status }}</div>
+                </div>
+            </div>
+
+            <!-- ГРАФІК + ЗВІТ -->
+            <div class="chart-row">
+
+                <div class="chart">
+                    <canvas id="chart"></canvas>
+                </div>
+
+                <a href="/report" class="report">
+                    <div>
+                        ЗВІТ
+                    </div>
+                </a>
+
+            </div>
+
+        </div> <!-- 🔥 закрили left -->
+
+        <!-- ПРАВА КОЛОНКА -->
+        <div class="devices">
+
+            <div class="devices-header">
+                <h3>Мої пристрої</h3>
+                <button class="add-btn" onclick="toggleForm()">+</button>
+            </div>
+            
+            <div id="add-device-form" style="display:none; margin-top:10px;">
+                <input type="text" id="deviceName" placeholder="Назва" style="width:100%; margin-bottom:5px;">
+                <input type="number" id="deviceId" placeholder="ID пристрою" style="width:100%; margin-bottom:5px;">
+                <button onclick="addDevice()" style="width:100%;">Додати</button>
+            </div>
+
+            <div class="device">
+                <div>
+                    <div class="device-name">Цех</div>
+                    <div class="device-status online">● Онлайн</div>
+                </div>
+                
+                <div style="display:flex; gap:5px;">
+                    <button class="view-btn" onclick="loadDevice(1)">Переглянути</button>
+                    <button class="view-btn" onclick="openSettings(this)">⚙️</button>
+                </div>
+            </div>
+            
+            <div class="device">
+                <div>
+                    <div class="device-name">Склад</div>
+                    <div class="device-status online">● Онлайн</div>
+                </div>
+                
+                <div style="display:flex; gap:5px;">
+                    <button class="view-btn" onclick="loadDevice(2)">Переглянути</button>
+                    <button class="view-btn" onclick="openSettings(this)">⚙️</button>
+                </div>
+            </div>
+            
+            <div class="device">
+                <div>
+                    <div class="device-name">Лінія</div>
+                    <div class="device-status offline">● Офлайн</div>
+                </div>
+                
+                <div style="display:flex; gap:5px;">
+                    <button class="view-btn" onclick="loadDevice(3)">Переглянути</button>
+                    <button class="view-btn" onclick="openSettings(this)">⚙️</button>
+                </div>
+            </div>
+
+        </div> <!-- 🔥 закрили devices -->
+
+    </div> <!-- 🔥 закрили dashboard -->
+
+</div> <!-- 🔥 закрили container -->
+
+
+<script>
+let lastStatus = null;
+let currentDevice = 1;
+let deviceSettings = JSON.parse(localStorage.getItem("deviceSettings")) || {
+    1: { tMin: 18, tMax: 25, hMin: 40, hMax: 60 },
+    2: { tMin: 15, tMax: 22, hMin: 35, hMax: 55 },
+    3: { tMin: 20, tMax: 26, hMin: 30, hMax: 50 }
+};
+
+function loadDevice(id) {
+    currentDevice = id;
+    updateData();
+}
+
+function updateData() {
+    fetch(`/api/data?device_id=${currentDevice}`)
+        .then(res => res.json())
+        .then(data => {
+
+            document.getElementById("temp").innerText = data.temperature + "°C";
+            document.getElementById("hum").innerText = data.humidity + "%";
+
+            const settings = deviceSettings[currentDevice];
+
+            let statusText = "Норма";
+
+            if (data.temperature > settings.tMax || data.humidity > settings.hMax) {
+                statusText = "Критично";
+            } else if (data.temperature < settings.tMin || data.humidity < settings.hMin) {
+                statusText = "Увага";
+            }
+
+            // 🔔 сповіщення при зміні статусу
+            if (statusText !== lastStatus) {
+                lastStatus = statusText;
+                
+                if (statusText === "Критично") {
+                    showToastCustom("🔴 Критично! " + data.temperature + "°C", "critical");
+                } else if (statusText === "Увага") {
+                    showToastCustom("🟡 Увага! Перевір показники", "warning");
+                } else if (statusText === "Норма") {
+                    const toast = document.getElementById("toast");
+                    toast.classList.remove("show");
+                }
+            }
+
+            const statusEl = document.getElementById("status");
+            
+            statusEl.innerText = statusText;
+            
+            statusEl.classList.remove("status-normal", "status-warning", "status-critical");
+            
+            if (statusText === "Норма") {
+                statusEl.classList.add("status-normal");
+            } else if (statusText === "Увага") {
+                statusEl.classList.add("status-warning");
+            } else if (statusText === "Критично") {
+                statusEl.classList.add("status-critical");
+            }
+
+            const time = new Date().toLocaleTimeString();
+            
+            if (!chart) return;
+            
+            chart.data.labels.push(time);
+            chart.data.datasets[0].data.push(data.temperature);
+            chart.data.datasets[1].data.push(data.humidity);
+
+            if (chart.data.labels.length > 10) {
+                chart.data.labels.shift();
+                chart.data.datasets[0].data.shift();
+                chart.data.datasets[1].data.shift();
+            }
+
+            chart.update();
+        });
+}
+
+/* графік */
+let chart;
+
+function createChart() {
+    const ctx = document.getElementById("chart").getContext("2d");
+
+    chart = new Chart(ctx, {
+        type: "line",
+        data: {
+            labels: [],
+            datasets: [
+                {
+                    label: "Температура",
+                    data: [],
+                    borderColor: "#ff7e5f",
+                    fill: false
+                },
+                {
+                    label: "Вологість",
+                    data: [],
+                    borderColor: "#00c6ff",
+                    fill: false
+                }
+            ]
+        },
+        options: {
+            responsive: true,
+            plugins: {
+                legend: {
+                    labels: {
+                        color: "white"
+                    }
+                }
+            },
+            scales: {
+                x: {
+                    ticks: { color: "white" }
+                },
+                y: {
+                    ticks: { color: "white" }
+                }
+            }
+        }
+    });
+}
+
+/* запуск */
+createChart();
+updateData();
+setInterval(updateData, 3000);
+
+let currentSettingsBlock = null;
+
+function openSettings(button) {
+
+    if (currentSettingsBlock) {
+        currentSettingsBlock.remove();
+        currentSettingsBlock = null;
+        return;
+    }
+
+    const device = button.closest(".device");
+
+    const settings = document.createElement("div");
+    settings.className = "settings-popup";
+
+    const deviceId = currentDevice;
+    const s = deviceSettings[deviceId];
+
+    settings.innerHTML = `
+        <div class="settings-box">
+            <h3>Налаштування</h3>
+
+            <label>Температура (мін)</label>
+            <input type="number" value="${s.tMin}">
+
+            <label>Температура (макс)</label>
+            <input type="number" value="${s.tMax}">
+
+            <label>Вологість (мін)</label>
+            <input type="number" value="${s.hMin}">
+
+            <label>Вологість (макс)</label>
+            <input type="number" value="${s.hMax}">
+
+            <div style="display:flex; gap:10px; margin-top:10px;">
+                <button onclick="saveSettings()">Зберегти</button>
+                <button onclick="this.closest('.settings-popup').remove()">Закрити</button>
+            </div>
+        </div>
+    `;
+
+    device.after(settings);
+    currentSettingsBlock = settings;
+}
+
+/* форма додавання */
+function toggleForm() {
+    const form = document.getElementById("add-device-form");
+    form.style.display = form.style.display === "none" ? "block" : "none";
+}
+
+function addDevice() {
+    alert("Поки що демо 🙂");
+}
+
+function saveSettings() {
+
+    const popup = document.querySelector(".settings-popup");
+    const inputs = popup.querySelectorAll("input");
+
+    const tMin = parseFloat(inputs[0].value);
+    const tMax = parseFloat(inputs[1].value);
+    const hMin = parseFloat(inputs[2].value);
+    const hMax = parseFloat(inputs[3].value);
+
+    deviceSettings[currentDevice] = {
+        tMin,
+        tMax,
+        hMin,
+        hMax
+    };
+
+    localStorage.setItem("deviceSettings", JSON.stringify(deviceSettings));
+
+    popup.remove();
+
+    showToast();
+}
+
+function showToast() {
+    const toast = document.getElementById("toast");
+
+    toast.classList.add("show");
+
+    setTimeout(() => {
+        toast.classList.remove("show");
+    }, 3000);
+}
+
+function showToastCustom(text, type) {
+    const toast = document.getElementById("toast");
+
+    toast.innerText = text;
+
+    toast.classList.remove("critical", "warning");
+
+    if (type === "critical") {
+        toast.classList.add("critical");
+    } else if (type === "warning") {
+        toast.classList.add("warning");
+    }
+
+    toast.classList.add("show");
+
+    // ❗ якщо критично — НЕ ховаємо
+    if (type === "critical") return;
+
+    // 🟡 тільки для warning
+    setTimeout(() => {
+        toast.classList.remove("show");
+    }, 3000);
+}
+
+</script>
+
+<div id="toast" class="toast"></div>
+
+</body>
+</html>

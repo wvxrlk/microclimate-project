@@ -1,0 +1,293 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+    <meta charset="UTF-8">
+    <title>Звіт</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='report.css') }}">
+</head>
+<body>
+
+<div class="container report-page">
+
+    <h1 class="page-title">ЗВІТ</h1>
+
+    <!-- ПЕРІОД -->
+     <div class="filters">
+        
+        <div class="period" id="period-buttons">
+            <button>День</button>
+            <button>Тиждень</button>
+            <button>Місяць</button>
+            <button class="active">2 місяці</button>
+        </div>
+        
+        <div class="interval" id="interval-buttons">
+            <span>Інтервал:</span>
+            <button>Кожна година</button>
+            <button>Кожні 10 годин</button>
+            <button class="active">Кожен день</button>
+        </div>
+        
+        <!-- 🔥 СЮДИ СТАВИМО ФІЛЬТР -->
+         <div class="status-filter" id="status-buttons">
+            <button>Всі</button>
+            <button>Норма</button>
+            <button>Увага</button>
+            <button>Критично</button>
+        </div>
+    </div>
+    <!-- ПОШУК + ФІЛЬТРИ -->
+    <div class="top-bar">
+
+        <input type="text" placeholder="Пошук..." class="search">
+
+        <select class="device-filter" id="deviceFilter">
+            <option>Усі пристрої</option>
+            <option>Цех</option>
+            <option>Склад</option>
+            <option>Лінія</option>
+        </select>
+
+        <button class="sort-btn">Сортувати</button>
+
+        <button class="export-btn">Експорт Excel</button>
+
+    </div>
+
+    <!-- ТАБЛИЦЯ -->
+    <div class="table-container">
+
+        <table>
+            <thead>
+                <tr>
+                    <th>Пристрій</th>
+                    <th>Температура</th>
+                    <th>Вологість</th>
+                    <th>Статус</th>
+                    <th>Час</th>
+                </tr>
+            </thead>
+
+            <tbody id="table-body">
+
+                <tr>
+                    <td>Цех</td>
+                    <td>25°C</td>
+                    <td>45%</td>
+                    <td class="ok">● Норма</td>
+                    <td>22.04.2024 08:00</td>
+                </tr>
+
+                <tr>
+                    <td>Склад</td>
+                    <td>27°C</td>
+                    <td>61%</td>
+                    <td class="warn">● Увага</td>
+                    <td>22.04.2024 07:00</td>
+                </tr>
+
+                <tr>
+                    <td>Лінія</td>
+                    <td>28°C</td>
+                    <td>70%</td>
+                    <td class="danger">● Критично</td>
+                    <td>22.04.2024 06:00</td>
+                </tr>
+
+            </tbody>
+        </table>
+
+    </div>
+
+</div>
+
+<script>
+
+// --- 1. КНОПКИ ---
+function setupButtons(containerId) {
+    const container = document.getElementById(containerId);
+    const buttons = container.querySelectorAll("button");
+
+    buttons.forEach(button => {
+        button.addEventListener("click", () => {
+            buttons.forEach(btn => btn.classList.remove("active"));
+            button.classList.add("active");
+
+            updateTable();
+        });
+    });
+}
+
+setupButtons("period-buttons");
+setupButtons("interval-buttons");
+
+
+// --- 2. ФІЛЬТР ---
+const filter = document.getElementById("deviceFilter");
+
+filter.addEventListener("change", function () {
+    updateTable();
+});
+
+
+// --- 3. КІЛЬКІСТЬ ЗАПИСІВ ---
+function getCount(period, interval) {
+
+    if (period === "День") {
+        if (interval === "Кожна година") return 24;
+        if (interval === "Кожні 10 годин") return 3;
+        if (interval === "Кожен день") return 1;
+    }
+
+    if (period === "Тиждень") {
+        if (interval === "Кожна година") return 24 * 7;
+        if (interval === "Кожні 10 годин") return 7 * 3;
+        if (interval === "Кожен день") return 7;
+    }
+
+    if (period === "Місяць") {
+        if (interval === "Кожна година") return 24 * 30;
+        if (interval === "Кожні 10 годин") return 30 * 3;
+        if (interval === "Кожен день") return 30;
+    }
+
+    if (period === "2 місяці") {
+        if (interval === "Кожна година") return 24 * 60;
+        if (interval === "Кожні 10 годин") return 60 * 3;
+        if (interval === "Кожен день") return 60;
+    }
+
+    return 10;
+}
+
+
+// --- 4. ГЕНЕРАЦІЯ ДАНИХ ---
+function generateFakeData(device, period, interval) {
+
+    const data = [];
+    const count = getCount(period, interval);
+
+    let step = 1;
+
+    if (interval === "Кожна година") step = 1;
+    if (interval === "Кожні 10 годин") step = 10;
+    if (interval === "Кожен день") step = 24;
+
+    for (let i = 0; i < count; i++) {
+
+        const temp = Math.floor(Math.random() * 10) + 20;
+        const hum = Math.floor(Math.random() * 20) + 40;
+
+        let status = "ok";
+        let statusText = "Норма";
+
+        if (temp > 27 || hum > 65) {
+            status = "danger";
+            statusText = "Критично";
+        } else if (temp > 25) {
+            status = "warn";
+            statusText = "Увага";
+        }
+
+        // 🔥 ЧАС (КРОК ЗАЛЕЖИТЬ ВІД ІНТЕРВАЛУ)
+        const now = new Date();
+        now.setHours(now.getHours() - i * step);
+
+        const time = now.toLocaleString("uk-UA", {
+            timeZone: "Europe/Kyiv",
+            day: "2-digit",
+            month: "2-digit",
+            year: "numeric",
+            hour: "2-digit",
+            minute: "2-digit"
+        });
+
+        data.push({
+            device: device,
+            temp,
+            hum,
+            status,
+            statusText,
+            time
+        });
+    }
+
+    return data;
+}
+
+
+// --- 5. РЕНДЕР ---
+function renderTable(data) {
+    const table = document.getElementById("table-body");
+    table.innerHTML = "";
+
+    data.forEach(row => {
+        table.innerHTML += `
+            <tr>
+                <td>${row.device}</td>
+                <td>${row.temp}°C</td>
+                <td>${row.hum}%</td>
+                <td class="${row.status}">● ${row.statusText}</td>
+                <td>${row.time}</td>
+            </tr>
+        `;
+    });
+}
+
+
+// --- 6. АКТИВНІ КНОПКИ ---
+function getActiveText(containerId) {
+    return document.querySelector(`#${containerId} .active`).innerText;
+}
+
+
+// --- 7. ОНОВЛЕННЯ ---
+function updateTable() {
+    const period = getActiveText("period-buttons");
+    const interval = getActiveText("interval-buttons");
+    const device = document.getElementById("deviceFilter").value;
+
+    const data = generateFakeData(device, period, interval);
+    renderTable(data);
+}
+
+
+// --- СТАРТ ---
+updateTable();
+
+// --- ФІЛЬТР ПО СТАТУСУ ---
+function setupStatusButtons() {
+    const buttons = document.querySelectorAll("#status-buttons button");
+
+    buttons.forEach(button => {
+        button.addEventListener("click", () => {
+
+            // 🔹 активна кнопка
+            buttons.forEach(btn => btn.classList.remove("active"));
+            button.classList.add("active");
+
+            const selected = button.innerText;
+
+            const rows = document.querySelectorAll("#table-body tr");
+
+            rows.forEach(row => {
+                const statusCell = row.cells[3].innerText;
+
+                if (selected === "Всі") {
+                    row.style.display = "";
+                } else if (statusCell.includes(selected)) {
+                    row.style.display = "";
+                } else {
+                    row.style.display = "none";
+                }
+            });
+        });
+    });
+}
+
+setupStatusButtons();
+
+</script>
+</script>
+</body>
+</html>
